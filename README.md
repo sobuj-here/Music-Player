@@ -199,4 +199,4 @@ To ensure uninterrupted multi-day playback:
 
 ## 📄 License
 
-This project is licensed under the **MIT License**. Free for personal and developer use.
+This project is licensed under the **GPL-3.0 license**. Free for personal and developer use.
