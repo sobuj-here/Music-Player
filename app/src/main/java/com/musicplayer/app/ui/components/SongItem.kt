@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -54,7 +55,8 @@ fun SongItem(
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onShowDetails: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEditTags: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -172,6 +174,16 @@ fun SongItem(
                         onAddToPlaylist()
                     }
                 )
+                if (onEditTags != null) {
+                    DropdownMenuItem(
+                        text = { Text("Edit Tags") },
+                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onEditTags()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Details") },
                     leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },

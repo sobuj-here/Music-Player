@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.musicplayer.app.MusicPlayerApplication
+import com.musicplayer.app.data.repository.SongPlayStat
 import com.musicplayer.app.model.Album
 import com.musicplayer.app.model.Artist
 import com.musicplayer.app.model.Folder
@@ -137,6 +138,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val playbackState: StateFlow<PlaybackState> = playerConnection.playbackState
+
+    val listeningStats: StateFlow<List<SongPlayStat>> = repository.listeningStatsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val totalListeningTimeMs: StateFlow<Long> = repository.totalListeningTimeMsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    val totalPlayCount: StateFlow<Int> = repository.totalPlayCountFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    fun clearListeningStats() {
+        viewModelScope.launch {
+            repository.clearListeningStats()
+        }
+    }
+
+    fun onTagsUpdated(updatedSong: Song) {
+        playerConnection.updateSongInQueue(updatedSong)
+        refreshLibrary()
+    }
 
     fun playSong(song: Song, fromList: List<Song>? = null, context: PlaybackContext? = null) {
         val list = fromList ?: allSongs.value

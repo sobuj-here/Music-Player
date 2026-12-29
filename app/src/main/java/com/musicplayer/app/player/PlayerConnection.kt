@@ -52,6 +52,9 @@ class PlayerConnection(
     private var hasRestoredState = false
     private var currentAudioSessionId: Int = 0
     private var currentPlaybackContext: PlaybackContext? = null
+    private var lastTrackedPlaySessionId: Long = -1L
+    private var lastListeningTimeFlushMs: Long = 0L
+    private var activeListeningSongId: Long = -1L
 
     val equalizerController = EqualizerController(preferencesRepository)
     val sleepTimerManager = SleepTimerManager(scope) {
@@ -65,6 +68,7 @@ class PlayerConnection(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
+                flushListeningTime()
                 sleepTimerManager.onTrackEnded()
                 val player = controller
                 if (player != null && player.repeatMode == Player.REPEAT_MODE_OFF) {
@@ -86,27 +90,68 @@ class PlayerConnection(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updatePlaybackState()
             if (isPlaying) {
+                val song = _playbackState.value.currentSong
+                if (song != null) {
+                    activeListeningSongId = song.id
+                    lastListeningTimeFlushMs = android.os.SystemClock.elapsedRealtime()
+                    if (lastTrackedPlaySessionId != song.id) {
+                        lastTrackedPlaySessionId = song.id
+                        scope.launch(Dispatchers.IO) {
+                            musicRepository.recordPlayback(song.id)
+                        }
+                    }
+                }
                 startPositionTicker()
                 if (currentAudioSessionId > 0) {
                     equalizerController.reapplyIfEnabled(currentAudioSessionId)
                 }
             } else {
+                flushListeningTime()
                 stopPositionTicker()
                 saveCurrentPosition()
             }
         }
 
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            // Count Repeat One auto-loops as a new play
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+                controller?.isPlaying == true
+            ) {
+                val song = _playbackState.value.currentSong
+                if (song != null) {
+                    flushListeningTime()
+                    lastTrackedPlaySessionId = song.id
+                    activeListeningSongId = song.id
+                    lastListeningTimeFlushMs = android.os.SystemClock.elapsedRealtime()
+                    scope.launch(Dispatchers.IO) {
+                        musicRepository.recordPlayback(song.id)
+                    }
+                }
+            }
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            flushListeningTime()
             updatePlaybackState()
             saveCurrentPosition()
             if (currentAudioSessionId > 0) {
                 equalizerController.reapplyIfEnabled(currentAudioSessionId)
             }
             val currentSong = _playbackState.value.currentSong
-            if (currentSong != null && controller?.isPlaying == true) {
+            if (currentSong != null && (controller?.isPlaying == true || controller?.playWhenReady == true)) {
+                lastTrackedPlaySessionId = currentSong.id
+                activeListeningSongId = currentSong.id
+                lastListeningTimeFlushMs = android.os.SystemClock.elapsedRealtime()
                 scope.launch(Dispatchers.IO) {
                     musicRepository.recordPlayback(currentSong.id)
                 }
+            } else {
+                lastTrackedPlaySessionId = -1L
             }
         }
     }
@@ -303,14 +348,49 @@ class PlayerConnection(
                 if (player != null && player.isPlaying) {
                     val pos = player.currentPosition
                     _playbackState.value = _playbackState.value.copy(currentPosition = pos)
-                    // Periodic persistence every 4 seconds without excessive writes
                     tickCounter++
+                    // Periodic persistence every 4 seconds without excessive writes
                     if (tickCounter % 8 == 0) {
                         saveCurrentPosition()
+                    }
+                    // Flush listening time every 5 seconds
+                    if (tickCounter % 10 == 0) {
+                        flushListeningTime()
                     }
                 }
                 delay(500)
             }
+        }
+    }
+
+    private fun flushListeningTime() {
+        val songId = activeListeningSongId
+        if (songId <= 0L || lastListeningTimeFlushMs <= 0L) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val delta = (now - lastListeningTimeFlushMs).coerceIn(0L, 60_000L)
+        lastListeningTimeFlushMs = now
+        if (delta >= 500L) {
+            scope.launch(Dispatchers.IO) {
+                musicRepository.recordListeningTime(songId, delta)
+            }
+        }
+    }
+
+    fun updateSongInQueue(updatedSong: Song) {
+        var changed = false
+        for (i in currentSongList.indices) {
+            if (currentSongList[i].id == updatedSong.id) {
+                currentSongList[i] = updatedSong
+                changed = true
+            }
+        }
+        if (changed) {
+            val current = _playbackState.value
+            val updatedCurrent = if (current.currentSong?.id == updatedSong.id) updatedSong else current.currentSong
+            _playbackState.value = current.copy(
+                currentSong = updatedCurrent,
+                queue = currentSongList.toList()
+            )
         }
     }
 

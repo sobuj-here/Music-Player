@@ -32,6 +32,13 @@ data class LibraryStats(
     val totalDurationMs: Long = 0L
 )
 
+data class SongPlayStat(
+    val song: Song,
+    val playCount: Int,
+    val totalListeningTimeMs: Long,
+    val lastPlayedAt: Long
+)
+
 class MusicRepository(
     private val scanner: MediaStoreScanner,
     private val database: MusicDatabase,
@@ -197,9 +204,41 @@ class MusicRepository(
     }
 
     suspend fun recordPlayback(songId: Long) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
         database.historyDao().insertRecentlyPlayed(
-            RecentlyPlayedEntity(songId = songId, playedAt = System.currentTimeMillis())
+            RecentlyPlayedEntity(songId = songId, playedAt = now)
         )
+        database.statsDao().incrementPlayCount(songId, now)
+    }
+
+    suspend fun recordListeningTime(songId: Long, deltaMs: Long) = withContext(Dispatchers.IO) {
+        if (deltaMs > 0L) {
+            database.statsDao().addListeningTime(songId, deltaMs)
+        }
+    }
+
+    val listeningStatsFlow: Flow<List<SongPlayStat>> = combine(
+        songsFlow,
+        database.statsDao().getAllStats()
+    ) { songs, stats ->
+        val songMap = songs.associateBy { it.id }
+        stats.mapNotNull { stat ->
+            val song = songMap[stat.songId] ?: return@mapNotNull null
+            SongPlayStat(
+                song = song,
+                playCount = stat.playCount,
+                totalListeningTimeMs = stat.totalListeningTimeMs,
+                lastPlayedAt = stat.lastPlayedAt
+            )
+        }
+    }
+
+    val totalListeningTimeMsFlow: Flow<Long> = database.statsDao().getTotalListeningTimeMs().map { it ?: 0L }
+
+    val totalPlayCountFlow: Flow<Int> = database.statsDao().getTotalPlayCount().map { it ?: 0 }
+
+    suspend fun clearListeningStats() = withContext(Dispatchers.IO) {
+        database.statsDao().clearStats()
     }
 
     suspend fun clearHistory() = withContext(Dispatchers.IO) {

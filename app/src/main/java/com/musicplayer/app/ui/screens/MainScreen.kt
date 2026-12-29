@@ -23,10 +23,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +44,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +79,7 @@ import com.musicplayer.app.ui.screens.tabs.PlaylistsTab
 import com.musicplayer.app.ui.screens.tabs.RecentlyAddedTab
 import com.musicplayer.app.ui.screens.tabs.RecentlyPlayedTab
 import com.musicplayer.app.ui.screens.tabs.SongsTab
+import com.musicplayer.app.util.PermissionUtil
 import com.musicplayer.app.viewmodel.EqualizerViewModel
 import com.musicplayer.app.viewmodel.MainViewModel
 import com.musicplayer.app.viewmodel.PlaylistViewModel
@@ -108,6 +116,13 @@ fun MainScreen(
 
     val equalizerState by equalizerViewModel.state.collectAsState()
     val sleepTimerState by settingsViewModel.sleepTimerState.collectAsState()
+    val dynamicThemeEnabled by settingsViewModel.dynamicThemeEnabled.collectAsState()
+    val availableUpdate by settingsViewModel.availableUpdate.collectAsState()
+    val batteryPromptShown by settingsViewModel.batteryPromptShown.collectAsState()
+
+    val listeningStats by mainViewModel.listeningStats.collectAsState()
+    val totalListeningTimeMs by mainViewModel.totalListeningTimeMs.collectAsState()
+    val totalPlayCount by mainViewModel.totalPlayCount.collectAsState()
 
     // Dedicated Navigation Stack
     val navigator = remember { Navigator(Screen.Library) }
@@ -123,6 +138,18 @@ fun MainScreen(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var songForDetails by remember { mutableStateOf<Song?>(null) }
+    var showTopBarMenu by remember { mutableStateOf(false) }
+    var showBatteryDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        settingsViewModel.checkForUpdates(context, isManual = false)
+    }
+
+    LaunchedEffect(hasPermission, batteryPromptShown) {
+        if (hasPermission && !batteryPromptShown && !PermissionUtil.isIgnoringBatteryOptimizations(context)) {
+            showBatteryDialog = true
+        }
+    }
 
     val tabs = listOf(
         "Songs",
@@ -192,12 +219,68 @@ fun MainScreen(
                                     )
                                 }
 
+                                IconButton(onClick = { navigator.navigateTo(Screen.MusicStats) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.BarChart,
+                                        contentDescription = "Music Statistics",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+
                                 IconButton(onClick = { navigator.navigateTo(Screen.Settings) }) {
                                     Icon(
                                         imageVector = Icons.Default.Settings,
                                         contentDescription = "Settings",
                                         tint = MaterialTheme.colorScheme.onSurface
                                     )
+                                }
+
+                                Box {
+                                    IconButton(onClick = { showTopBarMenu = true }) {
+                                        Icon(
+                                            imageVector = Icons.Default.MoreVert,
+                                            contentDescription = "More Options",
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = showTopBarMenu,
+                                        onDismissRequest = { showTopBarMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Music Statistics") },
+                                            leadingIcon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                                            onClick = {
+                                                showTopBarMenu = false
+                                                navigator.navigateTo(Screen.MusicStats)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Duplicate Detector") },
+                                            leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                            onClick = {
+                                                showTopBarMenu = false
+                                                navigator.navigateTo(Screen.DuplicateDetector)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Equalizer") },
+                                            leadingIcon = { Icon(Icons.Default.GraphicEq, contentDescription = null) },
+                                            onClick = {
+                                                showTopBarMenu = false
+                                                navigator.navigateTo(Screen.Equalizer)
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Settings") },
+                                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                            onClick = {
+                                                showTopBarMenu = false
+                                                navigator.navigateTo(Screen.Settings)
+                                            }
+                                        )
+                                    }
                                 }
                             }
 
@@ -256,6 +339,7 @@ fun MainScreen(
                                 onAddToQueue = { mainViewModel.addToQueue(it) },
                                 onAddToPlaylist = { songToAddToPlaylist = it },
                                 onShowDetails = { songForDetails = it },
+                                onEditTags = { navigator.navigateTo(Screen.TagEditor(it)) },
                                 onRefresh = { mainViewModel.refreshLibrary() }
                             )
 
@@ -418,6 +502,7 @@ fun MainScreen(
                 NowPlayingScreen(
                     playbackState = playbackState,
                     sleepTimerActive = sleepTimerState.isActive,
+                    dynamicThemeEnabled = dynamicThemeEnabled,
                     onCollapse = { navigator.pop() },
                     onPlayPause = { mainViewModel.togglePlayPause() },
                     onNext = { mainViewModel.skipNext() },
@@ -430,7 +515,8 @@ fun MainScreen(
                     onOpenQueue = { showQueueSheet = true },
                     onOpenEqualizer = { navigator.navigateTo(Screen.Equalizer) },
                     onOpenSleepTimer = { showSleepTimerDialog = true },
-                    onShowDetails = { playbackState.currentSong?.let { songForDetails = it } }
+                    onShowDetails = { playbackState.currentSong?.let { songForDetails = it } },
+                    onEditTags = { playbackState.currentSong?.let { navigator.navigateTo(Screen.TagEditor(it)) } }
                 )
             }
 
@@ -451,6 +537,36 @@ fun MainScreen(
                     settingsViewModel = settingsViewModel,
                     onOpenEqualizer = { navigator.navigateTo(Screen.Equalizer) },
                     onOpenSleepTimer = { showSleepTimerDialog = true },
+                    onOpenDuplicateDetector = { navigator.navigateTo(Screen.DuplicateDetector) },
+                    onOpenMusicStats = { navigator.navigateTo(Screen.MusicStats) },
+                    onBackClick = { navigator.pop() }
+                )
+            }
+
+            is Screen.DuplicateDetector -> {
+                DuplicateDetectorScreen(
+                    allSongs = songs,
+                    onRefreshLibrary = { mainViewModel.refreshLibrary() },
+                    onBackClick = { navigator.pop() }
+                )
+            }
+
+            is Screen.MusicStats -> {
+                MusicStatsScreen(
+                    stats = listeningStats,
+                    totalListeningTimeMs = totalListeningTimeMs,
+                    totalPlayCount = totalPlayCount,
+                    currentSongId = playbackState.currentSong?.id,
+                    onSongClick = { song, list -> mainViewModel.playSong(song, list) },
+                    onClearStats = { mainViewModel.clearListeningStats() },
+                    onBackClick = { navigator.pop() }
+                )
+            }
+
+            is Screen.TagEditor -> {
+                TagEditorScreen(
+                    song = currentScreen.song,
+                    onTagsSaved = { updated -> mainViewModel.onTagsUpdated(updated) },
                     onBackClick = { navigator.pop() }
                 )
             }
@@ -496,7 +612,55 @@ fun MainScreen(
     if (detailsSong != null) {
         SongDetailsDialog(
             song = detailsSong,
-            onDismiss = { songForDetails = null }
+            onDismiss = { songForDetails = null },
+            onEditTags = { navigator.navigateTo(Screen.TagEditor(detailsSong)) }
+        )
+    }
+
+    // GitHub Release Auto-Update Dialog
+    val updateInfo = availableUpdate
+    if (updateInfo != null) {
+        UpdateDialog(
+            updateInfo = updateInfo,
+            onUpdateNow = { settingsViewModel.openUpdateLink(context, updateInfo) },
+            onLater = { settingsViewModel.dismissUpdateForSession() }
+        )
+    }
+
+    // One-time Battery Unrestricted Permission Dialog
+    if (showBatteryDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showBatteryDialog = false
+                settingsViewModel.markBatteryPromptShown()
+            },
+            title = { Text("Allow Background Playback") },
+            text = {
+                Text(
+                    "To prevent Android from stopping music while the screen is off, allow unrestricted battery usage for Music Player."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBatteryDialog = false
+                        settingsViewModel.markBatteryPromptShown()
+                        settingsViewModel.requestBatteryUnrestricted(context)
+                    }
+                ) {
+                    Text("Allow")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showBatteryDialog = false
+                        settingsViewModel.markBatteryPromptShown()
+                    }
+                ) {
+                    Text("Not Now")
+                }
+            }
         )
     }
 

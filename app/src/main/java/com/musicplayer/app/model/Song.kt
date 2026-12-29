@@ -15,7 +15,8 @@ data class Song(
     val size: Long,
     val trackNumber: Int = 0,
     val year: Int = 0,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val genre: String = ""
 ) {
     val artworkUri: Uri
         get() = Uri.parse("content://media/external/audio/albumart/$albumId")

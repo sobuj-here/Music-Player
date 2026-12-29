@@ -19,7 +19,8 @@ import com.musicplayer.app.util.TimeFormatter
 @Composable
 fun SongDetailsDialog(
     song: Song,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onEditTags: (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -37,12 +38,27 @@ fun SongDetailsDialog(
                 DetailItem(label = "Album", value = song.album)
                 DetailItem(label = "Duration", value = TimeFormatter.formatMs(song.duration))
                 DetailItem(label = "File Size", value = FileUtil.formatFileSize(song.size))
+                if (song.genre.isNotBlank()) {
+                    DetailItem(label = "Genre", value = song.genre)
+                }
                 if (song.year > 0) {
                     DetailItem(label = "Year", value = song.year.toString())
                 }
                 DetailItem(label = "File Location", value = song.data)
             }
         },
+        dismissButton = if (onEditTags != null) {
+            {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onEditTags()
+                    }
+                ) {
+                    Text("Edit Tags")
+                }
+            }
+        } else null,
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("OK")

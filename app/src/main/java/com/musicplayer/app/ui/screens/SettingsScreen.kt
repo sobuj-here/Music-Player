@@ -1,9 +1,7 @@
 package com.musicplayer.app.ui.screens
 
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,26 +19,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -51,11 +46,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,13 +62,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.musicplayer.app.BuildConfig
+import com.musicplayer.app.settings.UpdateConfig
 import com.musicplayer.app.ui.theme.AccentPalettes
 import com.musicplayer.app.util.FileUtil
+import com.musicplayer.app.util.PermissionUtil
 import com.musicplayer.app.util.TimeFormatter
 import com.musicplayer.app.viewmodel.SettingsViewModel
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,36 +84,46 @@ fun SettingsScreen(
     settingsViewModel: SettingsViewModel,
     onOpenEqualizer: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onOpenDuplicateDetector: () -> Unit,
+    onOpenMusicStats: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val themeMode by settingsViewModel.themeMode.collectAsState()
     val accentColorIndex by settingsViewModel.accentColorIndex.collectAsState()
+    val dynamicThemeEnabled by settingsViewModel.dynamicThemeEnabled.collectAsState()
     val resumePlayback by settingsViewModel.resumePlayback.collectAsState()
     val gaplessPlayback by settingsViewModel.gaplessPlayback.collectAsState()
+    val crossfadeEnabled by settingsViewModel.crossfadeEnabled.collectAsState()
+    val crossfadeDuration by settingsViewModel.crossfadeDuration.collectAsState()
+    val skipSilence by settingsViewModel.skipSilence.collectAsState()
     val pauseOnDisconnect by settingsViewModel.pauseOnDisconnect.collectAsState()
     val rememberPosition by settingsViewModel.rememberPosition.collectAsState()
     val hideShortAudio by settingsViewModel.hideShortAudio.collectAsState()
     val notificationArtwork by settingsViewModel.notificationArtwork.collectAsState()
+    val autoUpdateCheckEnabled by settingsViewModel.autoUpdateCheckEnabled.collectAsState()
+    val isCheckingUpdate by settingsViewModel.isCheckingUpdate.collectAsState()
     val libraryStats by settingsViewModel.libraryStats.collectAsState()
+
+    var isBatteryUnrestricted by remember {
+        mutableStateOf(PermissionUtil.isIgnoringBatteryOptimizations(context))
+    }
 
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
 
-    val appVersion = remember {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0)).versionName ?: "1.1.0"
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1.0"
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isBatteryUnrestricted = PermissionUtil.isIgnoringBatteryOptimizations(context)
             }
-        } catch (e: Exception) {
-            "1.1.0"
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(Unit) {
@@ -201,6 +216,15 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    SettingsDivider()
+
+                    SettingsToggleRow(
+                        title = "Dynamic Player Colors",
+                        subtitle = "Match Now Playing background and controls to album artwork",
+                        checked = dynamicThemeEnabled,
+                        onCheckedChange = { settingsViewModel.setDynamicThemeEnabled(it) }
+                    )
                 }
             }
 
@@ -216,7 +240,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     SettingsToggleRow(
                         title = "Resume Playback",
-                        subtitle = "Remember last played track and restore position on startup",
+                        subtitle = "Restore last played track and queue when opening the app",
                         checked = resumePlayback,
                         onCheckedChange = { settingsViewModel.setResumePlayback(it) }
                     )
@@ -225,7 +249,7 @@ fun SettingsScreen(
 
                     SettingsToggleRow(
                         title = "Remember Playback Position",
-                        subtitle = "Save exact playback position for paused songs",
+                        subtitle = "Continue paused songs from the last saved position",
                         checked = rememberPosition,
                         onCheckedChange = { settingsViewModel.setRememberPosition(it) }
                     )
@@ -234,7 +258,7 @@ fun SettingsScreen(
 
                     SettingsToggleRow(
                         title = "Pause on Headphone Disconnect",
-                        subtitle = "Automatically pause playback when headphones are disconnected",
+                        subtitle = "Pause audio automatically when headphones or Bluetooth disconnect",
                         checked = pauseOnDisconnect,
                         onCheckedChange = { settingsViewModel.setPauseOnDisconnect(it) }
                     )
@@ -243,16 +267,61 @@ fun SettingsScreen(
 
                     SettingsToggleRow(
                         title = "Gapless Playback",
-                        subtitle = "Eliminate silent gaps between consecutive audio tracks",
+                        subtitle = "Play consecutive tracks without silent pauses between them",
                         checked = gaplessPlayback,
                         onCheckedChange = { settingsViewModel.setGaplessPlayback(it) }
                     )
 
                     SettingsDivider()
 
+                    SettingsToggleRow(
+                        title = "Crossfade",
+                        subtitle = "Fade out the current song as the next song fades in",
+                        checked = crossfadeEnabled,
+                        onCheckedChange = { settingsViewModel.setCrossfadeEnabled(it) }
+                    )
+
+                    if (crossfadeEnabled) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Crossfade Duration",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${crossfadeDuration}s",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = crossfadeDuration.toFloat(),
+                            onValueChange = { settingsViewModel.setCrossfadeDuration(it.roundToInt()) },
+                            valueRange = 1f..12f,
+                            steps = 10
+                        )
+                    }
+
+                    SettingsDivider()
+
+                    SettingsToggleRow(
+                        title = "Skip Silence",
+                        subtitle = "Detect and skip silent sections during playback",
+                        checked = skipSilence,
+                        onCheckedChange = { settingsViewModel.setSkipSilence(it) }
+                    )
+
+                    SettingsDivider()
+
                     SettingsClickableRow(
-                        title = "Equalizer & Sound Effects",
-                        subtitle = "Tune frequency bands, presets, Bass Boost, and 3D Virtualizer",
+                        title = "Equalizer",
+                        subtitle = "Adjust frequency bands, presets, bass boost, and virtualizer",
                         icon = Icons.Default.GraphicEq,
                         onClick = onOpenEqualizer
                     )
@@ -261,7 +330,7 @@ fun SettingsScreen(
 
                     SettingsClickableRow(
                         title = "Sleep Timer",
-                        subtitle = "Automatically stop audio playback after a set duration",
+                        subtitle = "Stop playback automatically after a set duration",
                         icon = Icons.Default.Timer,
                         onClick = onOpenSleepTimer
                     )
@@ -291,12 +360,12 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Service Status: Active",
+                                text = "Background Service",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "AndroidX Media3 ExoPlayer running via MediaSessionService",
+                                text = "Runs as a foreground media service when the screen is off",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -306,10 +375,14 @@ fun SettingsScreen(
                     SettingsDivider()
 
                     SettingsClickableRow(
-                        title = "Battery Usage Guidance",
-                        subtitle = "Set battery usage to 'Unrestricted' in system settings to prevent OS background stops",
-                        icon = Icons.Default.BatteryAlert,
-                        onClick = { settingsViewModel.openBatteryOptimization(context) }
+                        title = if (isBatteryUnrestricted) "Battery Usage: Unrestricted" else "Allow Unrestricted Battery",
+                        subtitle = if (isBatteryUnrestricted) {
+                            "Background playback is exempt from battery optimization"
+                        } else {
+                            "Tap to grant unrestricted battery permission directly so playback is not stopped"
+                        },
+                        icon = Icons.Default.BatteryChargingFull,
+                        onClick = { settingsViewModel.requestBatteryUnrestricted(context) }
                     )
                 }
             }
@@ -326,16 +399,34 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     SettingsClickableRow(
                         title = "Scan & Refresh Library",
-                        subtitle = "Discover newly added audio files across device storage",
+                        subtitle = "Scan device storage for new or updated audio files",
                         icon = Icons.Default.Refresh,
                         onClick = { settingsViewModel.refreshLibrary() }
                     )
 
                     SettingsDivider()
 
+                    SettingsClickableRow(
+                        title = "Duplicate Music Detector",
+                        subtitle = "Find and clean duplicate songs across folders",
+                        icon = Icons.Default.ContentCopy,
+                        onClick = onOpenDuplicateDetector
+                    )
+
+                    SettingsDivider()
+
+                    SettingsClickableRow(
+                        title = "Music Statistics",
+                        subtitle = "View most played songs, play counts, and listening time",
+                        icon = Icons.Default.BarChart,
+                        onClick = onOpenMusicStats
+                    )
+
+                    SettingsDivider()
+
                     SettingsToggleRow(
                         title = "Hide Short Audio Files",
-                        subtitle = "Filter out voice notes and ringtones shorter than 30 seconds",
+                        subtitle = "Exclude recordings and alerts shorter than 30 seconds",
                         checked = hideShortAudio,
                         onCheckedChange = { settingsViewModel.setHideShortAudio(it) }
                     )
@@ -353,8 +444,8 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     SettingsToggleRow(
-                        title = "Show Album Artwork in Notification",
-                        subtitle = "Display high-resolution artwork on notification and lock screen",
+                        title = "Show Album Artwork",
+                        subtitle = "Display album cover on the media notification and lock screen",
                         checked = notificationArtwork,
                         onCheckedChange = { settingsViewModel.setNotificationArtwork(it) }
                     )
@@ -384,7 +475,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Library Statistics",
+                                text = "Library Summary",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -400,7 +491,7 @@ fun SettingsScreen(
 
                     SettingsClickableRow(
                         title = "Export Playlists",
-                        subtitle = "Save playlists as JSON backup to app external files folder",
+                        subtitle = "Save playlists as a JSON file in app storage",
                         icon = Icons.Default.Download,
                         onClick = { settingsViewModel.exportPlaylists(context) }
                     )
@@ -430,12 +521,12 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "100% Offline & Local Storage",
+                                text = "Local Storage",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "All playlists, favorites, and settings remain solely on your device. Zero internet connection used.",
+                                text = "Music files, playlists, and listening data remain on your device. Network access is used only to check for app updates on GitHub.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -446,7 +537,7 @@ fun SettingsScreen(
 
                     SettingsClickableRow(
                         title = "Clear Listening History",
-                        subtitle = "Remove all tracks from the Recently Played history list",
+                        subtitle = "Remove all tracks from the Recently Played list",
                         icon = Icons.Default.Delete,
                         onClick = { showClearHistoryDialog = true }
                     )
@@ -469,13 +560,13 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Version $appVersion (Release)",
+                        text = "Version ${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Native Android offline audio player developed with Kotlin, Jetpack Compose, AndroidX Media3 ExoPlayer, and Room.",
+                        text = "Local audio player for Android.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -483,8 +574,51 @@ fun SettingsScreen(
                     SettingsDivider()
 
                     SettingsClickableRow(
+                        title = "Check for Updates",
+                        subtitle = if (isCheckingUpdate) {
+                            "Checking GitHub releases..."
+                        } else {
+                            "Check for a newer version on GitHub"
+                        },
+                        icon = Icons.Default.SystemUpdate,
+                        onClick = { settingsViewModel.checkForUpdates(context, isManual = true) }
+                    )
+
+                    SettingsDivider()
+
+                    SettingsToggleRow(
+                        title = "Auto-Check Updates",
+                        subtitle = "Check for new releases automatically when online",
+                        checked = autoUpdateCheckEnabled,
+                        onCheckedChange = { settingsViewModel.setAutoUpdateCheckEnabled(it) }
+                    )
+
+                    SettingsDivider()
+
+                    SettingsClickableRow(
+                        title = "Source Code Repository",
+                        subtitle = "github.com/${UpdateConfig.GITHUB_OWNER}/${UpdateConfig.GITHUB_REPO}",
+                        icon = Icons.Default.Public,
+                        onClick = {
+                            try {
+                                val repoIntent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(UpdateConfig.REPOSITORY_URL)
+                                ).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                context.startActivity(repoIntent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "Could not open browser", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
+
+                    SettingsDivider()
+
+                    SettingsClickableRow(
                         title = "Open Source Licenses",
-                        subtitle = "View software licenses and libraries",
+                        subtitle = "Third-party libraries and licenses",
                         icon = Icons.Default.Info,
                         onClick = { showLicensesDialog = true }
                     )
@@ -493,51 +627,9 @@ fun SettingsScreen(
 
                     SettingsClickableRow(
                         title = "Privacy Policy",
-                        subtitle = "Zero data collection, zero network tracking",
+                        subtitle = "How app data is stored on your device",
                         icon = Icons.Default.Security,
                         onClick = { showPrivacyDialog = true }
-                    )
-
-                    SettingsDivider()
-
-                    SettingsClickableRow(
-                        title = "Developer GitHub Profile",
-                        subtitle = "Md. Sobuj Ali (github.com/sobuj-here)",
-                        icon = Icons.Default.Code,
-                        onClick = {
-                            try {
-                                val browserIntent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/sobuj-here")
-                                ).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                context.startActivity(browserIntent)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Could not open browser", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    )
-
-                    SettingsDivider()
-
-                    SettingsClickableRow(
-                        title = "Source Code Repository",
-                        subtitle = "github.com/sobuj-here/Music-Player",
-                        icon = Icons.Default.Public,
-                        onClick = {
-                            try {
-                                val repoIntent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/sobuj-here/Music-Player")
-                                ).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                context.startActivity(repoIntent)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Could not open browser", Toast.LENGTH_SHORT).show()
-                            }
-                        }
                     )
                 }
             }
@@ -545,12 +637,11 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(32.dp))
         }
 
-        // Dialogs
         if (showClearHistoryDialog) {
             AlertDialog(
                 onDismissRequest = { showClearHistoryDialog = false },
                 title = { Text("Clear Listening History") },
-                text = { Text("Are you sure you want to clear your recently played history? This action cannot be undone.") },
+                text = { Text("Remove all items from your recently played history? This cannot be undone.") },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -576,13 +667,14 @@ fun SettingsScreen(
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         Text(
-                            text = "Music Player is released under the MIT License.\n\n" +
-                                    "Third-Party Components:\n" +
+                            text = "Music Player is licensed under the MIT License.\n\n" +
+                                    "Libraries used:\n" +
                                     "• AndroidX Media3 (Apache 2.0)\n" +
                                     "• Jetpack Compose (Apache 2.0)\n" +
-                                    "• Room SQLite (Apache 2.0)\n" +
-                                    "• DataStore (Apache 2.0)\n" +
-                                    "• Coil Image Loader (Apache 2.0)\n" +
+                                    "• AndroidX Room & DataStore (Apache 2.0)\n" +
+                                    "• AndroidX Palette (Apache 2.0)\n" +
+                                    "• Coil (Apache 2.0)\n" +
+                                    "• JAudioTagger (LGPL)\n" +
                                     "• Kotlin Standard Library (Apache 2.0)",
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -602,10 +694,9 @@ fun SettingsScreen(
                 title = { Text("Privacy Policy") },
                 text = {
                     Text(
-                        text = "Music Player is an offline-first application designed for personal use. " +
-                                "It requires zero internet permissions. None of your music files, " +
-                                "listening habits, playlists, or device information are ever collected, " +
-                                "tracked, or transmitted outside your device.",
+                        text = "Music Player stores all audio metadata, playlists, favorites, and listening statistics locally on your device. " +
+                                "It contains no ads, analytics, or tracking SDKs.\n\n" +
+                                "Network access is used only to query the configured GitHub repository for newer release versions when update checking is enabled.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 },
@@ -677,7 +768,7 @@ private fun SettingsToggleRow(
 private fun SettingsClickableRow(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onClick: () -> Unit
 ) {
     Row(

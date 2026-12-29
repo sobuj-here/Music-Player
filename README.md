@@ -27,12 +27,18 @@ From dynamic folder exploration and fast local search to an integrated 5-band gr
 
 ---
 
-## 🚀 What's New in v1.1.0
+## 🚀 What's New in v1.2.0
 
-- **Continuous Collection Playback**: Playing an Album, Artist, or Folder now automatically advances to the next collection when the queue ends, eliminating unexpected playback stops.
-- **Persistent Equalizer**: Resolved an issue where equalizer effects were lost across tracks. Hardware effects, custom band levels, presets, bass boost, and virtualizer are now saved in DataStore and re-applied automatically.
-- **Interactive Developer Links**: Developer profile and repository source links in the Settings screen are now directly clickable.
-- **Dynamic Version Metadata**: The About dialog now dynamically displays runtime version info from the package manifest.
+- **Crossfade & True Gapless Playback**: Smooth dual-player audio crossfade (1–12s) and continuous gapless playback without unwanted pauses between tracks.
+- **Skip Silence**: Automatically detects and skips silent portions during audio playback.
+- **Synced Lyrics (.lrc & Embedded)**: Line-by-line synchronized lyrics in Now Playing supporting sidecar `.lrc` files, embedded audio tags (`SYLT`/`USLT`/`LYRICS`), tap-to-seek, and manual `.lrc` import.
+- **Dynamic Player Colors**: Now Playing background, accent, and controls adapt smoothly to the current song's album artwork palette.
+- **Music Statistics**: Tracks play counts, most played songs, top artists, and total listening time locally in Room.
+- **Duplicate Music Detector**: Scans folders to locate identical or matching duplicate tracks and safely removes extra copies.
+- **Built-in Tag Editor**: Edit song Title, Artist, Album, Genre, Year, and embedded Cover Art with Android Scoped Storage support.
+- **Direct Unrestricted Battery Permission**: One-tap system permission prompt to exempt background playback from battery restrictions.
+- **GitHub Release Auto-Update**: Automatically checks GitHub Releases when online, compares version tags cleanly, and provides direct APK download links with a single tap.
+- **Automatic Version & Clean About Section**: Reads the app version directly from build metadata with a clean, straightforward About and Source Code repository section.
 
 ---
 
@@ -97,14 +103,14 @@ From dynamic folder exploration and fast local search to an integrated 5-band gr
 - **Library Management**: Automatic scanner trigger and short audio exclusion filter (< 30 seconds) to hide ringtones and voice notes.
 - **Notification Styling**: System media notification style configuration.
 - **Storage & Playlist Backup**: Full JSON export and import for user playlists (`playlists_backup_*.json`) and Coil album artwork cache clearing.
-- **Privacy Assurance**: 100% offline verification confirming zero internet access, zero trackers, and zero telemetry.
+- **Offline-First & Private**: Music files, playlists, tags, and listening statistics stay strictly on your device with zero ads, trackers, or telemetry. Internet access is used solely to check GitHub Releases for app updates when enabled.
 - **About**: Version information, package identifier, and open-source license.
 
 ### ⏱ Smart Sleep Timer
 - Presets for 15, 30, 45, and 60 minutes, custom minute input, or automatic shut-off when the current song completes.
 
-### 🔒 100% Offline & Private
-- Strictly zero network permissions: no ads, no trackers, no accounts, and zero cloud telemetry. All database records and settings stay entirely on device.
+### 🔒 Offline-First & Private
+- Zero ads, zero trackers, no accounts, and no telemetry. Your audio files, playlists, tags, and statistics stay on your device; optional network access is used only to check GitHub Releases for newer app versions.
 
 ---
 
@@ -113,22 +119,22 @@ From dynamic folder exploration and fast local search to an integrated 5-band gr
 The latest release is pre-compiled, signed, and ready to install on Android devices running **Android 7.0 (API 24)** or higher.
 
 <p align="center">
-  <a href="https://github.com/sobuj-here/Music-Player/releases/download/v1.1.0/MusicPlayer-v1.1.0.apk">
-    <img src="https://img.shields.io/badge/Download%20APK-v1.1.0%20(Latest)-00E5FF?style=for-the-badge&logo=android&logoColor=black" alt="Download APK" />
+  <a href="https://github.com/sobuj-here/Music-Player/releases/download/v1.2.0/MusicPlayer-v1.2.0.apk">
+    <img src="https://img.shields.io/badge/Download%20APK-v1.2.0%20(Latest)-00E5FF?style=for-the-badge&logo=android&logoColor=black" alt="Download APK" />
   </a>
   <a href="https://github.com/sobuj-here/Music-Player/releases">
-    <img src="https://img.shields.io/badge/Release%20Notes-v1.1.0-181717?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
+    <img src="https://img.shields.io/badge/Release%20Notes-v1.2.0-181717?style=for-the-badge&logo=github&logoColor=white" alt="Release Notes" />
   </a>
 </p>
 
 ### Direct Installation
-1. Tap the **Download APK** button above to download `MusicPlayer-v1.1.0.apk`.
+1. Tap the **Download APK** button above to download `MusicPlayer-v1.2.0.apk`.
 2. Open the downloaded file on your Android device and confirm installation.
 3. Grant audio permission on initial startup to allow the app to discover your local library.
 
 ### Installation via ADB
 ```bash
-adb install -r releases/MusicPlayer-v1.1.0-release.apk
+adb install -r releases/MusicPlayer-v1.2.0-release.apk
 ```
 
 ---

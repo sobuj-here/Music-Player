@@ -13,8 +13,8 @@ android {
         applicationId = "com.musicplayer.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -39,6 +39,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     kotlin {
@@ -47,6 +48,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -93,4 +95,13 @@ dependencies {
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
+
+    // Dynamic Artwork Palette
+    implementation(libs.androidx.palette.ktx)
+
+    // Audio Tag Editor & Lyrics Extraction
+    implementation(libs.jaudiotagger)
+
+    // Java 8+ & NIO Desugaring for older Android versions
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 }

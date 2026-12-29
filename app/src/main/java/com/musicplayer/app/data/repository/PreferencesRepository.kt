@@ -40,8 +40,17 @@ class PreferencesRepository(private val context: Context) {
         val GAPLESS_PLAYBACK = booleanPreferencesKey("gapless_playback")
         val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val CROSSFADE_DURATION = intPreferencesKey("crossfade_duration")
+        val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val PAUSE_ON_DISCONNECT = booleanPreferencesKey("pause_on_disconnect")
         val REMEMBER_POSITION = booleanPreferencesKey("remember_position")
+
+        // Dynamic theme & Updates
+        val DYNAMIC_THEME_ENABLED = booleanPreferencesKey("dynamic_theme_enabled")
+        val AUTO_UPDATE_CHECK_ENABLED = booleanPreferencesKey("auto_update_check_enabled")
+        val SKIPPED_UPDATE_VERSION = stringPreferencesKey("skipped_update_version")
+        val SKIPPED_UPDATE_TIMESTAMP = longPreferencesKey("skipped_update_timestamp")
+        val LAST_UPDATE_CHECK_TIMESTAMP = longPreferencesKey("last_update_check_timestamp")
+        val BATTERY_PROMPT_SHOWN = booleanPreferencesKey("battery_prompt_shown")
 
         // Library options
         val HIDE_SHORT_AUDIO = booleanPreferencesKey("hide_short_audio")
@@ -125,7 +134,23 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val crossfadeDurationFlow: Flow<Int> = context.dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.CROSSFADE_DURATION] ?: 3
+        preferences[PreferencesKeys.CROSSFADE_DURATION] ?: 5
+    }
+
+    val skipSilenceFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.SKIP_SILENCE] ?: false
+    }
+
+    val dynamicThemeEnabledFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.DYNAMIC_THEME_ENABLED] ?: true
+    }
+
+    val autoUpdateCheckFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.AUTO_UPDATE_CHECK_ENABLED] ?: true
+    }
+
+    val batteryPromptShownFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.BATTERY_PROMPT_SHOWN] ?: false
     }
 
     val pauseOnDisconnectFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -354,5 +379,55 @@ class PreferencesRepository(private val context: Context) {
         val type = prefs[PreferencesKeys.PLAYBACK_CONTEXT_TYPE]
         val id = prefs[PreferencesKeys.PLAYBACK_CONTEXT_ID]
         return if (!type.isNullOrBlank() && id != null) Pair(type, id) else null
+    }
+
+    suspend fun setSkipSilence(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SKIP_SILENCE] = enabled
+        }
+    }
+
+    suspend fun setDynamicThemeEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.DYNAMIC_THEME_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUTO_UPDATE_CHECK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun skipUpdateVersion(versionTag: String, timestampMs: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.SKIPPED_UPDATE_VERSION] = versionTag
+            preferences[PreferencesKeys.SKIPPED_UPDATE_TIMESTAMP] = timestampMs
+        }
+    }
+
+    suspend fun getSkippedUpdateInfo(): Pair<String?, Long> {
+        val prefs = context.dataStore.data.first()
+        return Pair(
+            prefs[PreferencesKeys.SKIPPED_UPDATE_VERSION],
+            prefs[PreferencesKeys.SKIPPED_UPDATE_TIMESTAMP] ?: 0L
+        )
+    }
+
+    suspend fun recordUpdateCheck(timestampMs: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LAST_UPDATE_CHECK_TIMESTAMP] = timestampMs
+        }
+    }
+
+    suspend fun getLastUpdateCheckTimestamp(): Long {
+        val prefs = context.dataStore.data.first()
+        return prefs[PreferencesKeys.LAST_UPDATE_CHECK_TIMESTAMP] ?: 0L
+    }
+
+    suspend fun setBatteryPromptShown(shown: Boolean = true) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.BATTERY_PROMPT_SHOWN] = shown
+        }
     }
 }

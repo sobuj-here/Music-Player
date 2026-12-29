@@ -46,6 +46,7 @@ fun SongsTab(
     onAddToQueue: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
     onShowDetails: (Song) -> Unit,
+    onEditTags: (Song) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -134,7 +135,8 @@ fun SongsTab(
                         onPlayNext = { onPlayNext(song) },
                         onAddToQueue = { onAddToQueue(song) },
                         onAddToPlaylist = { onAddToPlaylist(song) },
-                        onShowDetails = { onShowDetails(song) }
+                        onShowDetails = { onShowDetails(song) },
+                        onEditTags = { onEditTags(song) }
                     )
                 }
             }
